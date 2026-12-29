@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>University Department Timetable Generator</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (xlsx) CDN for Excel/CSV Import & Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Tajawal (Arabic) & Inter (Latin) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Tajawal', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        [dir="ltr"] body {
+            font-family: 'Inter', 'Tajawal', system-ui, -apple-system, sans-serif;
+        }
+        .table-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .table-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 6px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 6px;
+        }
+        .drag-over {
+            background-color: #e0f2fe !important;
+            outline: 2px dashed #0284c7 !important;
+            outline-offset: -2px;
+        }
+        .conflict-card {
+            box-shadow: 0 0 0 2px #ef4444;
+            background-color: #fef2f2 !important;
+        }
+        .print-only {
+            display: none;
+        }
+        @media print {
+            @page {
+                size: landscape;
+                margin: 8mm;
+            }
+            body {
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            #timetable-container {
+                border: none !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+            }
+            table {
+                width: 100% !important;
+                min-width: 0 !important;
+                font-size: 9px !important;
+            }
+            th, td {
+                padding: 3px !important;
+                border: 1px solid #475569 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm no-print">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- Brand / Title -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 data-i18n="appTitle" class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">مولّد استعمالات الزمن الجامعية</h1>
+                    <p data-i18n="appSubtitle" class="text-[10px] sm:text-xs text-slate-500">إدارة المحاضرات والأعمال الموجهة والتطبيقية</p>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- Language Switcher -->
+                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                    <button type="button" onclick="setLanguage('ar')" id="lang-btn-ar" class="px-2.5 py-1.5 rounded-md transition cursor-pointer">العربية</button>
+                    <button type="button" onclick="setLanguage('fr')" id="lang-btn-fr" class="px-2.5 py-1.5 rounded-md transition cursor-pointer">Français</button>
+                    <button type="button" onclick="setLanguage('en')" id="lang-btn-en" class="px-2.5 py-1.5 rounded-md transition cursor-pointer">English</button>
+                </div>
+
+                <!-- Demo Model Controls -->
+                <div class="inline-flex rounded-lg border border-purple-200 bg-purple-50 p-0.5 gap-0.5">
+                    <button type="button" onclick="loadDemoModel()" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-md shadow-sm transition cursor-pointer">
+                        <span>🎯</span>
+                        <span data-i18n="btnLoadDemo">تحميل نموذج تجريبي</span>
+                    </button>
+                    <button type="button" onclick="clearDemoModel()" class="inline-flex items-center gap-1 px-2.5 py-1.5 hover:bg-purple-100 text-purple-800 text-xs font-semibold rounded-md transition cursor-pointer">
+                        <span>🧹</span>
+                        <span data-i18n="btnClearDemo">مسح النموذج</span>
+                    </button>
+                </div>
+
+                <!-- Auto Generate -->
+                <button type="button" onclick="autoGenerateTimetable()" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer">
+                    <span>⚡</span>
+                    <span data-i18n="btnGenerate">توليد تلقائي</span>
+                </button>
+
+                <!-- Check Conflicts -->
+                <button type="button" onclick="checkConflicts(true)" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold rounded-lg transition cursor-pointer">
+                    <span>⚠️</span>
+                    <span data-i18n="btnConflicts">التعارضات</span>
+                </button>
+
+                <!-- Individual Timetables -->
+                <button type="button" onclick="openIndividualModal()" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-semibold rounded-lg transition cursor-pointer">
+                    <span>👤</span>
+                    <span data-i18n="btnIndividual">الجداول الفردية</span>
+                </button>
+
+                <!-- Import Modified Timetable -->
+                <label class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold rounded-lg transition cursor-pointer">
+                    <span>📥</span>
+                    <span data-i18n="btnImportTT">استيراد معدّل</span>
+                    <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importModifiedTimetable(event)">
+                </label>
+
+                <!-- Main Export Group -->
+                <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+                    <button type="button" onclick="exportToExcel()" class="px-2.5 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 text-xs font-bold border-e border-slate-200 transition cursor-pointer">Excel</button>
+                    <button type="button" onclick="exportToWord()" class="px-2.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-bold border-e border-slate-200 transition cursor-pointer">Word</button>
+                    <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 text-xs font-bold transition cursor-pointer">PDF</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-3 flex-1 space-y-3">
+
+        <!-- Print-Only Official Branding Header -->
+        <div class="print-only border-b-2 border-slate-800 pb-2 mb-3">
+            <div class="flex items-center justify-between gap-4">
+                <div class="w-16 h-16 flex items-center justify-center shrink-0">
+                    <img id="print-logo-img-left" src="" alt="" class="hidden max-w-16 max-h-16 object-contain">
+                </div>
+                <div class="flex-1 text-center">
+                    <div id="print-entete" class="text-xs font-bold text-slate-800 whitespace-pre-line leading-relaxed"></div>
+                    <h1 id="print-title" class="text-base font-extrabold text-slate-900 mt-1"></h1>
+                </div>
+                <div class="w-16 h-16 flex items-center justify-center shrink-0">
+                    <img id="print-logo-img-right" src="" alt="" class="hidden max-w-16 max-h-16 object-contain">
+                </div>
+            </div>
+        </div>
+
+        <!-- Inline Toast Notification -->
+        <div id="toast-container" class="hidden px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 no-print">
+            <span id="toast-message"></span>
+            <button type="button" onclick="hideToast()" class="font-bold px-2 cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Collapsible Branding Panel (En-tête / Logo / Pied de page) -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden no-print">
+            <button type="button" onclick="toggleSection('branding-body', 'branding-chev')" class="w-full px-4 py-2.5 flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition cursor-pointer">
+                <div class="flex items-center gap-2 text-start">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm">🏛️</span>
+                    <div>
+                        <h2 data-i18n="brandingTitle" class="text-xs sm:text-sm font-bold text-slate-800"></h2>
+                        <p data-i18n="brandingDesc" class="text-[10px] sm:text-[11px] text-slate-500"></p>
+                    </div>
+                </div>
+                <svg id="branding-chev" class="w-4 h-4 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                </svg>
+            </button>
+            <div id="branding-body" class="p-4 border-t border-slate-200 hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                    <div>
+                        <label data-i18n="lblEntete" class="block text-xs font-bold text-slate-700 mb-1"></label>
+                        <textarea id="inp-entete" rows="3" oninput="saveBranding()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                    </div>
+                    <div>
+                        <label data-i18n="lblLogo" class="block text-xs font-bold text-slate-700 mb-1"></label>
+                        <div class="flex items-center gap-3">
+                            <div class="w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                <img id="branding-logo-preview" src="" alt="" class="hidden max-w-full max-h-full object-contain">
+                                <span id="branding-logo-placeholder" class="text-slate-400 text-xl">🖼️</span>
+                            </div>
+                            <div class="space-y-1.5">
+                                <label class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold cursor-pointer">
+                                    <span data-i18n="lblUploadLogo"></span>
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+                                </label>
+                                <button type="button" id="btn-remove-logo" onclick="removeLogo()" data-i18n="btnRemoveLogo" class="hidden block text-[11px] text-rose-600 hover:underline font-semibold cursor-pointer"></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label data-i18n="lblFooter" class="block text-xs font-bold text-slate-700 mb-1"></label>
+                        <textarea id="inp-footer" rows="2" oninput="saveBranding()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <div class="mt-2 flex items-center gap-2 flex-wrap">
+                            <span data-i18n="lblFooterAlign" class="text-[11px] font-bold text-slate-600"></span>
+                            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                                <button type="button" onclick="setFooterAlign('right')" id="align-btn-right" data-i18n="alignRight" class="px-2.5 py-1 rounded-md transition cursor-pointer"></button>
+                                <button type="button" onclick="setFooterAlign('center')" id="align-btn-center" data-i18n="alignCenter" class="px-2.5 py-1 rounded-md transition cursor-pointer"></button>
+                                <button type="button" onclick="setFooterAlign('left')" id="align-btn-left" data-i18n="alignLeft" class="px-2.5 py-1 rounded-md transition cursor-pointer"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Collapsible Data Management Panel -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden no-print">
+            <button type="button" onclick="toggleSection('data-body', 'data-chev')" class="w-full px-4 py-2.5 flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition cursor-pointer">
+                <div class="flex items-center gap-2 text-start">
+                    <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-sm">📂</span>
+                    <div>
+                        <h2 data-i18n="panelTitle" class="text-xs sm:text-sm font-bold text-slate-800"></h2>
+                        <p data-i18n="panelDesc" class="text-[10px] sm:text-[11px] text-slate-500"></p>
+                    </div>
+                </div>
+                <svg id="data-chev" class="w-4 h-4 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                </svg>
+            </button>
+
+            <div id="data-body" class="p-4 border-t border-slate-200 space-y-3 hidden">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                    <!-- 1. Professors -->
+                    <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 flex flex-col max-h-[380px]">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <h3 class="text-xs font-extrabold text-slate-800"><span data-i18n="lblProfs"></span> (<span id="count-profs">0</span>)</h3>
+                            <label class="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold cursor-pointer">
+                                <span data-i18n="uploadTxt"></span>
+                                <input type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="importEntityFile(event, 'professors')">
+                            </label>
+                        </div>
+                        <div class="space-y-1.5 mb-2">
+                            <div class="flex gap-1">
+                                <input id="inp-new-prof" type="text" data-i18n-placeholder="phProfName" class="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                                <input id="inp-new-prof-spec" type="text" data-i18n-placeholder="phSpec" class="w-20 px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                            </div>
+                            <div class="flex items-center gap-1 text-[10px]">
+                                <span class="text-blue-700 font-bold">CM:</span>
+                                <input id="inp-new-prof-cm" type="number" min="0" value="2" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <span class="text-emerald-700 font-bold">TD:</span>
+                                <input id="inp-new-prof-td" type="number" min="0" value="2" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <span class="text-amber-700 font-bold">TP:</span>
+                                <input id="inp-new-prof-tp" type="number" min="0" value="1" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <button type="button" onclick="addProfessor()" class="ms-auto px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold cursor-pointer">+</button>
+                            </div>
+                        </div>
+                        <ul id="list-profs" class="space-y-1.5 overflow-y-auto table-scroll flex-1"></ul>
+                    </div>
+
+                    <!-- 2. Rooms -->
+                    <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 flex flex-col max-h-[380px]">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <h3 class="text-xs font-extrabold text-slate-800"><span data-i18n="lblRooms"></span> (<span id="count-rooms">0</span>)</h3>
+                            <label class="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold cursor-pointer">
+                                <span data-i18n="uploadTxt"></span>
+                                <input type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="importEntityFile(event, 'rooms')">
+                            </label>
+                        </div>
+                        <div class="space-y-1.5 mb-2">
+                            <div class="flex gap-1">
+                                <input id="inp-new-room" type="text" data-i18n-placeholder="phRoomName" class="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                                <input id="inp-new-room-cap" type="number" min="1" value="30" class="w-14 px-1 py-1 text-xs rounded border border-slate-300 bg-white text-center">
+                            </div>
+                            <div class="flex gap-1">
+                                <select id="inp-new-room-type" class="flex-1 px-2 py-1 text-xs rounded border border-slate-300 bg-white"></select>
+                                <button type="button" onclick="addRoom()" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold cursor-pointer">+</button>
+                            </div>
+                        </div>
+                        <ul id="list-rooms" class="space-y-1.5 overflow-y-auto table-scroll flex-1"></ul>
+                    </div>
+
+                    <!-- 3. Levels -->
+                    <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 flex flex-col max-h-[380px]">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <h3 class="text-xs font-extrabold text-slate-800"><span data-i18n="lblLevels"></span> (<span id="count-levels">0</span>)</h3>
+                            <label class="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold cursor-pointer">
+                                <span data-i18n="uploadTxt"></span>
+                                <input type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="importEntityFile(event, 'levels')">
+                            </label>
+                        </div>
+                        <div class="flex gap-1 mb-2">
+                            <input id="inp-new-level" type="text" data-i18n-placeholder="phLevelName" class="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                            <button type="button" onclick="addLevel()" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold cursor-pointer">+</button>
+                        </div>
+                        <ul id="list-levels" class="space-y-1.5 overflow-y-auto table-scroll flex-1"></ul>
+                    </div>
+
+                    <!-- 4. Subjects -->
+                    <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 flex flex-col max-h-[380px]">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <h3 class="text-xs font-extrabold text-slate-800"><span data-i18n="lblSubjects"></span> (<span id="count-subjects">0</span>)</h3>
+                            <label class="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold cursor-pointer">
+                                <span data-i18n="uploadTxt"></span>
+                                <input type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="importEntityFile(event, 'subjects')">
+                            </label>
+                        </div>
+                        <div class="space-y-1.5 mb-2">
+                            <input id="inp-new-subj" type="text" data-i18n-placeholder="phSubjName" class="w-full px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                            <div class="flex gap-1">
+                                <select id="inp-new-subj-level" class="flex-1 min-w-0 px-1 py-1 text-[11px] rounded border border-slate-300 bg-white"></select>
+                                <select id="inp-new-subj-prof" class="flex-1 min-w-0 px-1 py-1 text-[11px] rounded border border-slate-300 bg-white"></select>
+                            </div>
+                            <div class="flex items-center gap-1 text-[10px]">
+                                <span class="text-blue-700 font-bold">CM:</span>
+                                <input id="inp-new-subj-cm" type="number" min="0" value="1" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <span class="text-emerald-700 font-bold">TD:</span>
+                                <input id="inp-new-subj-td" type="number" min="0" value="1" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <span class="text-amber-700 font-bold">TP:</span>
+                                <input id="inp-new-subj-tp" type="number" min="0" value="0" class="w-10 px-1 py-0.5 rounded border border-slate-300 bg-white text-center">
+                                <button type="button" onclick="addSubject()" class="ms-auto px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold cursor-pointer">+</button>
+                            </div>
+                        </div>
+                        <ul id="list-subjects" class="space-y-1.5 overflow-y-auto table-scroll flex-1"></ul>
+                    </div>
+                </div>
+
+                <!-- Panel Footer Controls -->
+                <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold cursor-pointer">
+                        <input type="checkbox" id="chk-auto-assign" class="rounded accent-indigo-600">
+                        <span data-i18n="lblChkAutoAssign"></span>
+                    </label>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="autoAssignSubjectsToProfessors()" data-i18n="btnAssignSubjects" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"></button>
+                        <button type="button" onclick="loadDemoModel()" data-i18n="btnReset" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold cursor-pointer"></button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Filters & Stats Strip -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 no-print">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <select id="filter-level" onchange="renderGrid()" class="px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white"></select>
+                <select id="filter-prof" onchange="renderGrid()" class="px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white"></select>
+                <select id="filter-room" onchange="renderGrid()" class="px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white"></select>
+                <select id="filter-type" onchange="renderGrid()" class="px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white"></select>
+                <button type="button" onclick="clearFilters()" data-i18n="btnClearFilters" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"></button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200"><span id="stat-cm">0</span> CM</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"><span id="stat-td">0</span> TD</span>
+                <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200"><span id="stat-tp">0</span> TP</span>
+                <button type="button" onclick="openClearConfirm()" data-i18n="btnClearAll" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"></button>
+            </div>
+        </section>
+
+        <!-- Real-Time Conflict Summary Panel -->
+        <section id="conflict-panel" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 no-print">
+            <div class="flex items-center justify-between mb-1.5">
+                <h3 class="text-xs font-extrabold text-red-800 flex items-center gap-1.5">
+                    <span>⚠️</span>
+                    <span id="conflict-panel-title"></span>
+                </h3>
+                <button type="button" onclick="document.getElementById('conflict-panel').classList.add('hidden')" class="text-red-500 hover:text-red-700 font-bold text-lg leading-none cursor-pointer">&times;</button>
+            </div>
+            <ul id="conflict-list" class="space-y-1 text-xs text-red-700 list-disc list-inside"></ul>
+        </section>
+
+        <!-- Unified Branching Timetable Grid (Day -> Level -> Time Slots) -->
+        <div id="timetable-container" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Live Official Branding Header (Dual Logo + En-tête) -->
+            <div id="live-branding-header" class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 no-print">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
+                        <img id="live-logo-left" src="" alt="" class="hidden max-w-full max-h-full object-contain">
+                    </div>
+                    <div class="flex-1 text-center">
+                        <div id="live-entete" class="text-[11px] sm:text-xs font-bold text-slate-800 whitespace-pre-line leading-relaxed"></div>
+                        <div id="live-title" class="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5"></div>
+                    </div>
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
+                        <img id="live-logo-right" src="" alt="" class="hidden max-w-full max-h-full object-contain">
+                    </div>
+                </div>
+            </div>
+            <div class="overflow-x-auto table-scroll">
+                <table class="w-full min-w-[920px] border-collapse table-fixed">
+                    <thead>
+                        <tr id="grid-header-row" class="bg-slate-800 text-white"></tr>
+                    </thead>
+                    <tbody id="grid-body"></tbody>
+                </table>
+            </div>
+            <!-- Live Official Footer (Pied de page) -->
+            <div id="live-branding-footer" class="px-4 py-2.5 border-t border-slate-200 bg-slate-50/70 no-print">
+                <div id="live-footer-text" class="text-[11px] sm:text-xs font-bold text-slate-800 whitespace-pre-line text-center"></div>
+            </div>
+        </div>
+
+        <!-- Print-Only Official Footer -->
+        <div class="print-only pt-3 mt-3 border-t border-slate-400">
+            <div id="print-footer-text" class="text-xs font-bold text-slate-800 text-center whitespace-pre-line"></div>
+        </div>
+    </main>
+
+    <!-- Add / Edit Session Modal (Mobile Tap-Friendly) -->
+    <div id="session-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <h2 id="modal-title" class="text-sm font-bold text-slate-900"></h2>
+                <button type="button" onclick="closeSessionModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center text-xl cursor-pointer">&times;</button>
+            </div>
+            <form id="session-form" onsubmit="saveSession(event)" class="p-4 space-y-3 text-xs">
+                <input type="hidden" id="sess-id">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label data-i18n="dayCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-day" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                    <div>
+                        <label data-i18n="slotCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-slot" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label data-i18n="levelCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-level" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                    <div>
+                        <label data-i18n="typeCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-type" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                </div>
+                <div>
+                    <label data-i18n="subjectCol" class="block font-bold text-slate-700 mb-1"></label>
+                    <input id="sess-subject" type="text" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label data-i18n="profCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-prof" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                    <div>
+                        <label data-i18n="roomCol" class="block font-bold text-slate-700 mb-1"></label>
+                        <select id="sess-room" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"></select>
+                    </div>
+                </div>
+                <div class="pt-3 flex items-center justify-between gap-2 border-t border-slate-100">
+                    <button type="button" id="btn-delete-sess" onclick="deleteCurrentSession()" data-i18n="btnDelete" class="hidden px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold cursor-pointer"></button>
+                    <div class="flex items-center gap-2 ms-auto">
+                        <button type="button" onclick="closeSessionModal()" data-i18n="btnCancel" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold cursor-pointer"></button>
+                        <button type="submit" data-i18n="btnSave" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold cursor-pointer"></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Individual Timetables Modal (Unified per Professor - No Level/Specialty Filters) -->
+    <div id="individual-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-2 sm:p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
+                <h2 data-i18n="indModalTitle" class="text-sm font-bold text-slate-900"></h2>
+                <button type="button" onclick="closeIndividualModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center text-xl cursor-pointer">&times;</button>
+            </div>
+            <div class="p-4 space-y-3 text-xs border-b border-slate-200 bg-white shrink-0">
+                <div class="flex flex-wrap gap-2 items-center justify-between">
+                    <div class="flex flex-wrap gap-2 items-center flex-1 min-w-[200px]">
+                        <label for="ind-prof-select" data-i18n="profCol" class="font-bold text-slate-700 shrink-0"></label>
+                        <select id="ind-prof-select" onchange="renderIndividualPreview()" class="flex-1 min-w-[180px] max-w-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"></select>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                        <button type="button" onclick="exportIndividual('pdf')" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-lg cursor-pointer">PDF / Print</button>
+                        <button type="button" onclick="exportIndividual('word')" class="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold rounded-lg cursor-pointer">Word (.doc)</button>
+                        <button type="button" onclick="exportIndividual('excel')" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-lg cursor-pointer">Excel (.xlsx)</button>
+                    </div>
+                </div>
+                <p data-i18n="indUnifiedNote" class="text-[11px] text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-1.5 font-medium"></p>
+            </div>
+            <!-- Live Preview Container -->
+            <div id="ind-preview-container" class="p-4 overflow-y-auto table-scroll bg-slate-100 flex-1 space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- Confirm Clear All Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+            <h3 data-i18n="confirmTitle" class="text-sm font-bold text-slate-900"></h3>
+            <p data-i18n="confirmDesc" class="text-xs text-slate-600"></p>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeClearConfirm()" data-i18n="btnCancel" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"></button>
+                <button type="button" onclick="confirmClearAll()" data-i18n="confirmYes" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. MULTILINGUAL DICTIONARY (AR / FR / EN)
+        // ============================================================
+        const DAYS_KEYS = ["sun", "mon", "tue", "wed", "thu"];
+        const TIME_SLOTS = ["08:00-09:30", "09:30-11:00", "11:00-12:30", "13:00-14:30", "14:30-16:00"];
+
+        const I18N = {
+            ar: {
+                dir: "rtl",
+                appTitle: "مولّد استعمالات الزمن الجامعية",
+                appSubtitle: "إدارة المحاضرات والأعمال الموجهة والتطبيقية مع كشف التعارضات",
+                btnLoadDemo: "تحميل نموذج تجريبي",
+                btnClearDemo: "مسح النموذج",
+                demoLoadedMsg: "تم تحميل النموذج التجريبي بنجاح (جامعة معسكر — علوم الإعلام والاتصال).",
+                demoClearedMsg: "تم مسح النموذج التجريبي وتفريغ الجدول.",
+                btnGenerate: "توليد تلقائي",
+                btnConflicts: "التعارضات",
+                btnIndividual: "الجداول الفردية",
+                btnImportTT: "استيراد معدّل",
+                brandingTitle: "الترويسة الرسمية، الشعار والتذييل (En-tête / Logo / Pied de page)",
+                brandingDesc: "محفوظة تلقائياً وتظهر في الطباعة وPDF وWord وExcel والجداول الفردية",
+                lblEntete: "الترويسة الرسمية (En-tête)",
+                lblLogo: "شعار المؤسسة (Logo)",
+                lblUploadLogo: "تحميل شعار",
+                btnRemoveLogo: "إزالة الشعار",
+                lblFooter: "التذييل / الإدارة (Pied de page)",
+                lblFooterAlign: "محاذاة التذييل:",
+                alignRight: "يمين",
+                alignCenter: "وسط",
+                alignLeft: "يسار",
+                panelTitle: "البيانات الأساسية واستيراد الملفات (الأساتذة، القاعات، المستويات، المقاييس)",
+                panelDesc: "اضغط لإضافة أو تعديل أو استيراد ملفات Excel / CSV / TXT",
+                lblProfs: "الأساتذة",
+                lblRooms: "القاعات",
+                lblLevels: "المستويات",
+                lblSubjects: "المقاييس",
+                uploadTxt: "استيراد",
+                phProfName: "اسم الأستاذ",
+                phSpec: "التخصص",
+                phRoomName: "اسم القاعة",
+                phLevelName: "مثال: L1 علوم الإعلام",
+                phSubjName: "اسم المقياس",
+                btnAssignSubjects: "توزيع المقاييس على الأساتذة",
+                lblChkAutoAssign: "توزيع المقاييس غير المسندة تلقائياً عند التوليد",
+                btnReset: "استعادة البيانات التجريبية",
+                btnClearFilters: "مسح الفلاتر",
+                btnClearAll: "مسح كل الحصص",
+                dayCol: "اليوم",
+                slotCol: "التوقيت",
+                levelCol: "المستوى",
+                typeCol: "النوع",
+                subjectCol: "المقياس",
+                profCol: "الأستاذ",
+                roomCol: "القاعة",
+                allLevels: "كل المستويات",
+                allProfs: "كل الأساتذة",
+                allRooms: "كل القاعات",
+                allTypes: "كل الأنواع",
+                emptySlot: "+ إضافة",
+                unassigned: "غير مسند",
+                days: { sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء", thu: "الخميس" },
+                shortDays: { sun: "أحد", mon: "إثن", tue: "ثلا", wed: "أرب", thu: "خمي" },
+                types: { lecture: "محاضرة (CM)", td: "أعمال موجهة (TD)", tp: "أعمال تطبيقية (TP)" },
+                shortTypes: { lecture: "CM", td: "TD", tp: "TP" },
+                roomTypes: { lecture: "مدرج (CM)", td: "قاعة TD", tp: "مخبر (TP)" },
+                conflictTitle: (n) => `تم اكتشاف ${n} تعارض / ملاحظة`,
+                noConflicts: "لا توجد أي تعارضات حالياً.",
+                generatedOk: (n) => `تم توليد ${n} حصة بنجاح.`,
+                generatedPartial: (ok, fail) => `تم توليد ${ok} حصة وتعذّر وضع ${fail} بسبب القيود.`,
+                assignedSuccess: (n) => `تم توزيع ${n} مقياس على الأساتذة.`,
+                importTTSuccess: (n) => `تم استيراد ${n} حصة من الجدول المعدّل.`,
+                importTTError: "لم يتم العثور على حصص صالحة في الملف.",
+                importLibMissing: "مكتبة Excel (SheetJS) غير متاحة حالياً (تأكد من الاتصال بالإنترنت أو استخدم CSV).",
+                modalAddTitle: "إضافة حصة جديدة",
+                modalEditTitle: "تعديل الحصة",
+                btnDelete: "حذف",
+                btnCancel: "إلغاء",
+                btnSave: "حفظ",
+                indModalTitle: "استخراج استعمالات الزمن الفردية",
+                indAllProfsOption: "جميع الأساتذة - دفعة واحدة",
+                indUnifiedNote: "يعرض هذا الجدول الموحّد تلقائياً جميع المقاييس والمستويات والتخصصات التي يدرسها الأستاذ خلال الأسبوع.",
+                profSummaryTotal: "المجموع",
+                profSummaryLevels: "المستويات",
+                profSummarySubjects: "المقاييس",
+                confirmTitle: "تأكيد مسح كل الحصص",
+                confirmDesc: "هل أنت متأكد من مسح جميع الحصص من الجدول؟",
+                confirmYes: "نعم، امسح",
+                exportFile: "department_timetable_ar",
+                levelsLbl: "المستويات:",
+                errRoomConflict: "تعارض قاعة",
+                errProfConflict: "تعارض أستاذ",
+                errLevelConflict: "تعارض مستوى",
+                errUnavailableDay: "يوم غير متاح للأستاذ",
+                errCapExceeded: "تجاوز الحد الأقصى للأستاذ"
+            },
+            fr: {
+                dir: "ltr",
+                appTitle: "Générateur d'Emplois du Temps",
+                appSubtitle: "Gestion des Cours (CM), TD et TP avec détection des conflits",
+                btnLoadDemo: "Charger démo",
+                btnClearDemo: "Effacer démo",
+                demoLoadedMsg: "Modèle de démonstration chargé avec succès (Université de Mascara).",
+                demoClearedMsg: "Le modèle de démonstration a été effacé.",
+                btnGenerate: "Générer",
+                btnConflicts: "Conflits",
+                btnIndividual: "Emplois individuels",
+                btnImportTT: "Importer modifié",
+                brandingTitle: "En-tête, Logo & Pied de page",
+                brandingDesc: "Sauvegardés localement et inclus dans PDF, Word, Excel et emplois individuels",
+                lblEntete: "En-tête officiel",
+                lblLogo: "Logo de l'établissement",
+                lblUploadLogo: "Charger le logo",
+                btnRemoveLogo: "Supprimer",
+                lblFooter: "Pied de page / Administration",
+                lblFooterAlign: "Alignement :",
+                alignRight: "Droite",
+                alignCenter: "Centre",
+                alignLeft: "Gauche",
+                panelTitle: "Données de base & Importation (Enseignants, Salles, Niveaux, Matières)",
+                panelDesc: "Cliquez pour gérer ou importer des fichiers Excel / CSV / TXT",
+                lblProfs: "Enseignants",
+                lblRooms: "Salles",
+                lblLevels: "Niveaux",
+                lblSubjects: "Matières",
+                uploadTxt: "Importer",
+                phProfName: "Nom de l'enseignant",
+                phSpec: "Spécialité",
+                phRoomName: "Nom de la salle",
+                phLevelName: "Ex: L1 Communication",
+                phSubjName: "Nom du module",
+                btnAssignSubjects: "Répartir les matières",
+                lblChkAutoAssign: "Répartir les matières non attribuées lors de la génération",
+                btnReset: "Restaurer démo",
+                btnClearFilters: "Effacer filtres",
+                btnClearAll: "Tout vider",
+                dayCol: "Jour",
+                slotCol: "Horaire",
+                levelCol: "Niveau",
+                typeCol: "Type",
+                subjectCol: "Module",
+                profCol: "Enseignant",
+                roomCol: "Salle",
+                allLevels: "Tous les niveaux",
+                allProfs: "Tous les enseignants",
+                allRooms: "Toutes les salles",
+                allTypes: "Tous les types",
+                emptySlot: "+ Ajouter",
+                unassigned: "Non attribué",
+                days: { sun: "Dimanche", mon: "Lundi", tue: "Mardi", wed: "Mercredi", thu: "Jeudi" },
+                shortDays: { sun: "Dim", mon: "Lun", tue: "Mar", wed: "Mer", thu: "Jeu" },
+                types: { lecture: "Cours (CM)", td: "TD", tp: "TP" },
+                shortTypes: { lecture: "CM", td: "TD", tp: "TP" },
+                roomTypes: { lecture: "Amphithéâtre (CM)", td: "Salle TD", tp: "Labo (TP)" },
+                conflictTitle: (n) => `${n} conflit(s) / alerte(s) détecté(s)`,
+                noConflicts: "Aucun conflit détecté.",
+                generatedOk: (n) => `${n} séances générées avec succès.`,
+                generatedPartial: (ok, fail) => `${ok} séances générées, ${fail} non placées.`,
+                assignedSuccess: (n) => `${n} matière(s) attribuée(s).`,
+                importTTSuccess: (n) => `${n} séance(s) importée(s).`,
+                importTTError: "Aucune séance valide trouvée dans le fichier.",
+                importLibMissing: "La bibliothèque Excel (SheetJS) n'est pas disponible hors ligne.",
+                modalAddTitle: "Ajouter une séance",
+                modalEditTitle: "Modifier la séance",
+                btnDelete: "Supprimer",
+                btnCancel: "Annuler",
+                btnSave: "Enregistrer",
+                indModalTitle: "Extraire les emplois individuels",
+                indAllProfsOption: "Tous les enseignants (Lot)",
+                indUnifiedNote: "Cet emploi unifié regroupe automatiquement tous les modules, niveaux et spécialités enseignés durant la semaine.",
+                profSummaryTotal: "Total",
+                profSummaryLevels: "Niveaux",
+                profSummarySubjects: "Matières",
+                confirmTitle: "Confirmer la suppression",
+                confirmDesc: "Voulez-vous vraiment vider toutes les séances ?",
+                confirmYes: "Oui, vider",
+                exportFile: "emploi_du_temps_fr",
+                levelsLbl: "Niveaux :",
+                errRoomConflict: "Conflit de salle",
+                errProfConflict: "Conflit d'enseignant",
+                errLevelConflict: "Conflit de niveau",
+                errUnavailableDay: "Jour indisponible",
+                errCapExceeded: "Limite dépassée"
+            },
+            en: {
+                dir: "ltr",
+                appTitle: "University Timetable Generator",
+                appSubtitle: "Manage Lectures (CM), Tutorials (TD) & Labs (TP) with Conflict Detection",
+                btnLoadDemo: "Load Demo",
+                btnClearDemo: "Clear Demo",
+                demoLoadedMsg: "Demo model loaded successfully (University of Mascara).",
+                demoClearedMsg: "Demo model cleared.",
+                btnGenerate: "Auto-Generate",
+                btnConflicts: "Conflicts",
+                btnIndividual: "Individual",
+                btnImportTT: "Import Edited",
+                brandingTitle: "Institution Header, Logo & Footer",
+                brandingDesc: "Persisted locally and applied to PDF, Word, Excel & Individual Timetables",
+                lblEntete: "Institution Header (En-tête)",
+                lblLogo: "Institution Logo",
+                lblUploadLogo: "Upload Logo",
+                btnRemoveLogo: "Remove Logo",
+                lblFooter: "Administration Footer (Pied de page)",
+                lblFooterAlign: "Alignment:",
+                alignRight: "Right",
+                alignCenter: "Center",
+                alignLeft: "Left",
+                panelTitle: "Data Management & File Upload (Professors, Rooms, Levels, Subjects)",
+                panelDesc: "Click to edit inline or upload Excel / CSV / TXT files",
+                lblProfs: "Professors",
+                lblRooms: "Rooms",
+                lblLevels: "Levels",
+                lblSubjects: "Subjects",
+                uploadTxt: "Import",
+                phProfName: "Professor name",
+                phSpec: "Specialty",
+                phRoomName: "Room name",
+                phLevelName: "e.g. L1 Media",
+                phSubjName: "Subject name",
+                btnAssignSubjects: "Auto-Assign Subjects",
+                lblChkAutoAssign: "Auto-assign unassigned subjects on generate",
+                btnReset: "Reset Demo",
+                btnClearFilters: "Clear Filters",
+                btnClearAll: "Clear All",
+                dayCol: "Day",
+                slotCol: "Time",
+                levelCol: "Level",
+                typeCol: "Type",
+                subjectCol: "Subject",
+                profCol: "Professor",
+                roomCol: "Room",
+                allLevels: "All Levels",
+                allProfs: "All Professors",
+                allRooms: "All Rooms",
+                allTypes: "All Types",
+                emptySlot: "+ Add",
+                unassigned: "Unassigned",
+                days: { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday" },
+                shortDays: { sun: "Sun", mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu" },
+                types: { lecture: "Lecture (CM)", td: "Tutorial (TD)", tp: "Lab (TP)" },
+                shortTypes: { lecture: "CM", td: "TD", tp: "TP" },
+                roomTypes: { lecture: "Amphitheater (CM)", td: "TD Room", tp: "Lab (TP)" },
+                conflictTitle: (n) => `${n} conflict(s) / warning(s)`,
+                noConflicts: "No timetable conflicts detected.",
+                generatedOk: (n) => `Generated ${n} sessions successfully.`,
+                generatedPartial: (ok, fail) => `Generated ${ok} sessions; ${fail} unplaced.`,
+                assignedSuccess: (n) => `Assigned ${n} subject(s).`,
+                importTTSuccess: (n) => `Imported ${n} session(s).`,
+                importTTError: "No valid sessions found in the file.",
+                importLibMissing: "Excel library (SheetJS) is unavailable offline.",
+                modalAddTitle: "Add Session",
+                modalEditTitle: "Edit Session",
+                btnDelete: "Delete",
+                btnCancel: "Cancel",
+                btnSave: "Save",
+                indModalTitle: "Extract Individual Timetables",
+                indAllProfsOption: "All Professors (Batch)",
+                indUnifiedNote: "This unified schedule automatically includes all subjects, levels, and specialties taught throughout the week.",
+                profSummaryTotal: "Total",
+                profSummaryLevels: "Levels",
+                profSummarySubjects: "Subjects",
+                confirmTitle: "Confirm Clear All",
+                confirmDesc: "Are you sure you want to clear all sessions?",
+                confirmYes: "Yes, Clear",
+                exportFile: "department_timetable_en",
+                levelsLbl: "Levels:",
+                errRoomConflict: "Room clash",
+                errProfConflict: "Professor clash",
+                errLevelConflict: "Level clash",
+                errUnavailableDay: "Unavailable day",
+                errCapExceeded: "Cap exceeded"
+            }
+        };
+
+        // ============================================================
+        // 2. BUILT-IN EMBLEM & DEFAULT DEMO DATA (UNIVERSITY OF MASCARA)
+        // ============================================================
+        const DEMO_LOGO_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+            '<circle cx="50" cy="50" r="46" fill="#eff6ff" stroke="#1e3a8a" stroke-width="4"/>' +
+            '<circle cx="50" cy="50" r="39" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="4 3"/>' +
+            '<path d="M50 22 L76 34 L50 46 L24 34 Z" fill="#1e3a8a"/>' +
+            '<path d="M32 40 V58 C32 65 68 65 68 58 V40 L50 49 Z" fill="#2563eb"/>' +
+            '<line x1="76" y1="34" x2="76" y2="56" stroke="#b45309" stroke-width="2.5"/>' +
+            '<circle cx="76" cy="58" r="3" fill="#b45309"/>' +
+            '<text x="50" y="79" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="bold" fill="#1e3a8a">MASCARA</text>' +
+            '</svg>'
+        );
+
+        function getDefaultData() {
+            return {
+                levels: [
+                    "L1 - السنة الأولى ليسانس",
+                    "L2 - السنة الثانية ليسانس",
+                    "L3 - السنة الثالثة ليسانس",
+                    "M1 - ماستر 1"
+                ],
+                professors: [
+                    { name: "أ.د. بن سولة نورالدين", specialty: "علوم الإعلام والاتصال", maxLectures: 3, maxTD: 2, maxTP: 1, availableDays: ["sun", "mon", "tue", "wed"], assignedLevels: ["L1 - السنة الأولى ليسانس", "L2 - السنة الثانية ليسانس", "L3 - السنة الثالثة ليسانس", "M1 - ماستر 1"] },
+                    { name: "د. منصوري", specialty: "سوسيولوجيا وقيادة", maxLectures: 2, maxTD: 4, maxTP: 2, availableDays: ["sun", "mon", "wed", "thu"], assignedLevels: ["L1 - السنة الأولى ليسانس", "L3 - السنة الثالثة ليسانس"] },
+                    { name: "د. حداد", specialty: "علاقات عامة واتصال", maxLectures: 2, maxTD: 3, maxTP: 3, availableDays: ["mon", "tue", "wed", "thu"], assignedLevels: ["L2 - السنة الثانية ليسانس", "M1 - ماستر 1"] },
+                    { name: "أ. قاسمي", specialty: "شبكات ودعاية", maxLectures: 2, maxTD: 3, maxTP: 1, availableDays: ["sun", "tue", "thu"], assignedLevels: ["L3 - السنة الثالثة ليسانس", "M1 - ماستر 1"] }
+                ],
+                rooms: [
+                    { name: "مدرج أ (Amphi A)", type: "lecture", capacity: 180 },
+                    { name: "مدرج ب (Amphi B)", type: "lecture", capacity: 150 },
+                    { name: "قاعة TD 1", type: "td", capacity: 35 },
+                    { name: "قاعة TD 2", type: "td", capacity: 35 },
+                    { name: "مخبر الإعلام الآلي 1 (Labo Info 1)", type: "tp", capacity: 25 }
+                ],
+                subjects: [
+                    { name: "البحث الوثائقي", level: "L1 - السنة الأولى ليسانس", prof: "أ.د. بن سولة نورالدين", lectures: 1, td: 1, tp: 0 },
+                    { name: "مبادئ في السوسيولوجيا", level: "L1 - السنة الأولى ليسانس", prof: "د. منصوري", lectures: 1, td: 1, tp: 0 },
+                    { name: "العلاقات العامة", level: "L2 - السنة الثانية ليسانس", prof: "د. حداد", lectures: 1, td: 1, tp: 0 },
+                    { name: "منهجية البحث العلمي", level: "L2 - السنة الثانية ليسانس", prof: "أ.د. بن سولة نورالدين", lectures: 1, td: 1, tp: 0 },
+                    { name: "تحليل المحتوى", level: "L3 - السنة الثالثة ليسانس", prof: "أ.د. بن سولة نورالدين", lectures: 1, td: 1, tp: 1 },
+                    { name: "الدعاية", level: "L3 - السنة الثالثة ليسانس", prof: "أ. قاسمي", lectures: 1, td: 1, tp: 0 },
+                    { name: "الاتصال داخل القيادة", level: "L3 - السنة الثالثة ليسانس", prof: "د. منصوري", lectures: 1, td: 1, tp: 0 },
+                    { name: "الاتصال العصري", level: "M1 - ماستر 1", prof: "د. حداد", lectures: 1, td: 1, tp: 0 },
+                    { name: "شبكات الاتصال", level: "M1 - ماستر 1", prof: "أ. قاسمي", lectures: 1, td: 0, tp: 1 },
+                    { name: "الحرب الإعلامية", level: "M1 - ماستر 1", prof: "أ.د. بن سولة نورالدين", lectures: 1, td: 1, tp: 0 }
+                ]
+            };
+        }
+
+        let currentLang = "ar";
+        try {
+            const savedLang = localStorage.getItem("uni_tt_lang_v4");
+            if (savedLang && I18N[savedLang]) currentLang = savedLang;
+        } catch (e) {}
+
+        let data = getDefaultData();
+        let sessions = [];
+        let conflictMap = {};
+        let draggedSessionId = null;
+
+        let branding = {
+            entete: "الجمهورية الجزائرية الديمقراطية الشعبية\nوزارة التعليم العالي والبحث العلمي\nجامعة معسكر — كلية العلوم الإنسانية والاجتماعية\nقسم علوم الإعلام والاتصال",
+            logo: DEMO_LOGO_SVG,
+            footer: "الإدارة / نيابة العمادة للدراسات",
+            footerAlign: "center"
+        };
+        try {
+            const savedBrand = localStorage.getItem("uni_tt_branding_v4");
+            if (savedBrand) {
+                branding = Object.assign({}, branding, JSON.parse(savedBrand));
+            }
+        } catch (e) {}
+
+        // ============================================================
+        // 3. UTILITIES & BRANDING
+        // ============================================================
+        function escapeHtml(str) {
+            return String(str ?? "").replace(/[&<>"']/g, function(m) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m];
+            });
+        }
+        function escapeAttr(str) {
+            return String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        }
+        function toggleSection(bodyId, chevId) {
+            document.getElementById(bodyId).classList.toggle("hidden");
+            document.getElementById(chevId).classList.toggle("rotate-180");
+        }
+        function showToast(msg, type) {
+            const box = document.getElementById("toast-container");
+            document.getElementById("toast-message").textContent = msg;
+            box.className = "px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 no-print ";
+            if (type === "success") box.className += "bg-emerald-50 border-emerald-200 text-emerald-800";
+            else if (type === "error") box.className += "bg-rose-50 border-rose-200 text-rose-800";
+            else if (type === "warning") box.className += "bg-amber-50 border-amber-200 text-amber-800";
+            else box.className += "bg-blue-50 border-blue-200 text-blue-800";
+        }
+        function hideToast() {
+            document.getElementById("toast-container").classList.add("hidden");
+        }
+
+        function persistBranding() {
+            try { localStorage.setItem("uni_tt_branding_v4", JSON.stringify(branding)); } catch (e) {}
+        }
+        function saveBranding() {
+            branding.entete = document.getElementById("inp-entete").value;
+            branding.footer = document.getElementById("inp-footer").value;
+            persistBranding();
+            applyBrandingToDisplay();
+        }
+        function setFooterAlign(align) {
+            if (!["right", "center", "left"].includes(align)) return;
+            branding.footerAlign = align;
+            persistBranding();
+            applyBrandingToUI();
+        }
+        function handleLogoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                branding.logo = e.target.result;
+                persistBranding();
+                applyBrandingToUI();
+            };
+            reader.readAsDataURL(file);
+            event.target.value = "";
+        }
+        function removeLogo() {
+            branding.logo = "";
+            persistBranding();
+            applyBrandingToUI();
+        }
+        function applyBrandingToUI() {
+            document.getElementById("inp-entete").value = branding.entete || "";
+            document.getElementById("inp-footer").value = branding.footer || "";
+            const preview = document.getElementById("branding-logo-preview");
+            const placeholder = document.getElementById("branding-logo-placeholder");
+            const removeBtn = document.getElementById("btn-remove-logo");
+            if (branding.logo) {
+                preview.src = branding.logo;
+                preview.classList.remove("hidden");
+                placeholder.classList.add("hidden");
+                removeBtn.classList.remove("hidden");
+            } else {
+                preview.src = "";
+                preview.classList.add("hidden");
+                placeholder.classList.remove("hidden");
+                removeBtn.classList.add("hidden");
+            }
+            const activeAlign = branding.footerAlign || "center";
+            ["right", "center", "left"].forEach(function(a) {
+                const btn = document.getElementById("align-btn-" + a);
+                if (!btn) return;
+                btn.className = a === activeAlign
+                    ? "px-2.5 py-1 rounded-md transition cursor-pointer bg-white text-indigo-700 shadow-sm"
+                    : "px-2.5 py-1 rounded-md transition cursor-pointer text-slate-600 hover:text-slate-900";
+            });
+            applyBrandingToDisplay();
+        }
+        function applyBrandingToDisplay() {
+            const align = branding.footerAlign || "center";
+            const title = I18N[currentLang].appTitle;
+            document.getElementById("print-entete").textContent = branding.entete || "";
+            document.getElementById("print-title").textContent = title;
+            const pFooter = document.getElementById("print-footer-text");
+            pFooter.textContent = branding.footer || "";
+            pFooter.style.textAlign = align;
+
+            const lEntete = document.getElementById("live-entete");
+            const lTitle = document.getElementById("live-title");
+            const lFooter = document.getElementById("live-footer-text");
+            if (lEntete) lEntete.textContent = branding.entete || "";
+            if (lTitle) lTitle.textContent = title;
+            if (lFooter) {
+                lFooter.textContent = branding.footer || "";
+                lFooter.style.textAlign = align;
+            }
+
+            ["print-logo-img-left", "print-logo-img-right", "live-logo-left", "live-logo-right"].forEach(function(id) {
+                const img = document.getElementById(id);
+                if (!img) return;
+                if (branding.logo) {
+                    img.src = branding.logo;
+                    img.classList.remove("hidden");
+                } else {
+                    img.src = "";
+                    img.classList.add("hidden");
+                }
+            });
+        }
+
+        // ============================================================
+        // 4. DEMO MODEL LOAD / CLEAR
+        // ============================================================
+        function loadDemoModel() {
+            const t = I18N[currentLang];
+            data = getDefaultData();
+            branding = {
+                entete: "الجمهورية الجزائرية الديمقراطية الشعبية\nوزارة التعليم العالي والبحث العلمي\nجامعة معسكر — كلية العلوم الإنسانية والاجتماعية\nقسم علوم الإعلام والاتصال",
+                logo: DEMO_LOGO_SVG,
+                footer: "الإدارة / نيابة العمادة للدراسات",
+                footerAlign: branding.footerAlign || "center"
+            };
+            persistBranding();
+            applyBrandingToUI();
+            populateFilters();
+            renderDataLists();
+            autoGenerateTimetable();
+            showToast(t.demoLoadedMsg, "success");
+        }
+        function clearDemoModel() {
+            const t = I18N[currentLang];
+            sessions = [];
+            conflictMap = {};
+            data = { levels: ["L1"], professors: [], rooms: [], subjects: [] };
+            branding.logo = "";
+            branding.entete = "";
+            branding.footer = "";
+            persistBranding();
+            applyBrandingToUI();
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+            if (!document.getElementById("individual-modal").classList.contains("hidden")) {
+                openIndividualModal(false);
+            }
+            showToast(t.demoClearedMsg, "warning");
+        }
+
+        // ============================================================
+        // 5. LANGUAGE SWITCHING (AR / FR / EN)
+        // ============================================================
+        function setLanguage(lang) {
+            if (!I18N[lang]) return;
+            currentLang = lang;
+            try { localStorage.setItem("uni_tt_lang_v4", lang); } catch (e) {}
+            const t = I18N[lang];
+            document.documentElement.lang = lang;
+            document.documentElement.dir = t.dir;
+
+            ["ar", "fr", "en"].forEach(function(l) {
+                const btn = document.getElementById("lang-btn-" + l);
+                if (!btn) return;
+                btn.className = l === lang
+                    ? "px-2.5 py-1.5 rounded-md transition cursor-pointer bg-white text-blue-700 shadow-sm"
+                    : "px-2.5 py-1.5 rounded-md transition cursor-pointer text-slate-600 hover:text-slate-900";
+            });
+
+            document.querySelectorAll("[data-i18n]").forEach(function(el) {
+                const key = el.getAttribute("data-i18n");
+                if (typeof t[key] === "string") el.textContent = t[key];
+            });
+            document.querySelectorAll("[data-i18n-placeholder]").forEach(function(el) {
+                const key = el.getAttribute("data-i18n-placeholder");
+                if (typeof t[key] === "string") el.placeholder = t[key];
+            });
+
+            const rtSel = document.getElementById("inp-new-room-type");
+            const prevRt = rtSel.value || "td";
+            rtSel.innerHTML = `<option value="lecture">${t.roomTypes.lecture}</option><option value="td">${t.roomTypes.td}</option><option value="tp">${t.roomTypes.tp}</option>`;
+            rtSel.value = prevRt;
+
+            const stSel = document.getElementById("sess-type");
+            const prevSt = stSel.value || "lecture";
+            stSel.innerHTML = `<option value="lecture">${t.types.lecture}</option><option value="td">${t.types.td}</option><option value="tp">${t.types.tp}</option>`;
+            stSel.value = prevSt;
+
+            applyBrandingToDisplay();
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+            if (!document.getElementById("individual-modal").classList.contains("hidden")) {
+                openIndividualModal(true);
+            }
+        }
+
+        // ============================================================
+        // 6. DATA MANAGEMENT (ADD / REMOVE / IMPORT)
+        // ============================================================
+        function renderDataLists() {
+            const t = I18N[currentLang];
+            document.getElementById("count-profs").textContent = data.professors.length;
+            document.getElementById("count-rooms").textContent = data.rooms.length;
+            document.getElementById("count-levels").textContent = data.levels.length;
+            document.getElementById("count-subjects").textContent = data.subjects.length;
+
+            // Professors list
+            document.getElementById("list-profs").innerHTML = data.professors.map(function(p, idx) {
+                const dayButtons = DAYS_KEYS.map(function(dk) {
+                    const active = (p.availableDays || DAYS_KEYS).includes(dk);
+                    return `<button type="button" onclick="toggleProfDay(${idx},'${dk}')" class="px-1.5 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-400 border-slate-200'}">${t.shortDays[dk]}</button>`;
+                }).join("");
+                return `<li class="p-2 rounded-lg bg-white border border-slate-200 text-[11px] space-y-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="font-bold text-slate-800 truncate">${escapeHtml(p.name)}</span>
+                        <button type="button" onclick="removeProfessor(${idx})" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[10px] text-slate-600">
+                        <span class="px-1 rounded bg-blue-50 text-blue-700 font-bold">CM:${p.maxLectures}</span>
+                        <span class="px-1 rounded bg-emerald-50 text-emerald-700 font-bold">TD:${p.maxTD}</span>
+                        <span class="px-1 rounded bg-amber-50 text-amber-700 font-bold">TP:${p.maxTP}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1">${dayButtons}</div>
+                </li>`;
+            }).join("");
+
+            // Rooms list
+            document.getElementById("list-rooms").innerHTML = data.rooms.map(function(r, idx) {
+                const badge = r.type === "lecture" ? "bg-blue-50 text-blue-700" : (r.type === "td" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700");
+                return `<li class="p-2 rounded-lg bg-white border border-slate-200 text-[11px] flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="font-bold text-slate-800 truncate">${escapeHtml(r.name)}</div>
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${badge}">${t.shortTypes[r.type] || r.type}</span>
+                        <span class="text-[10px] text-slate-500 ms-1">(${r.capacity || 30})</span>
+                    </div>
+                    <button type="button" onclick="removeRoom(${idx})" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer">&times;</button>
+                </li>`;
+            }).join("");
+
+            // Levels list
+            document.getElementById("list-levels").innerHTML = data.levels.map(function(l, idx) {
+                return `<li class="p-2 rounded-lg bg-white border border-slate-200 text-[11px] flex items-center justify-between gap-2">
+                    <span class="font-bold text-slate-800 truncate">${escapeHtml(l)}</span>
+                    <button type="button" onclick="removeLevel(${idx})" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer">&times;</button>
+                </li>`;
+            }).join("");
+
+            // Subject selectors
+            const sl = document.getElementById("inp-new-subj-level");
+            const sp = document.getElementById("inp-new-subj-prof");
+            if (sl) sl.innerHTML = data.levels.map(function(l) { return `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`; }).join("");
+            if (sp) sp.innerHTML = `<option value="">${t.unassigned}</option>` + data.professors.map(function(p) { return `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`; }).join("");
+
+            // Subjects list
+            document.getElementById("list-subjects").innerHTML = data.subjects.map(function(s, idx) {
+                return `<li class="p-2 rounded-lg bg-white border border-slate-200 text-[11px] space-y-0.5">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="font-bold text-slate-800 truncate">${escapeHtml(s.name)}</span>
+                        <button type="button" onclick="removeSubject(${idx})" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer">&times;</button>
+                    </div>
+                    <div class="text-[10px] text-slate-500 truncate">${escapeHtml(s.level)} • ${escapeHtml(s.prof || t.unassigned)}</div>
+                    <div class="text-[10px] font-bold text-slate-600">CM:${s.lectures || 0} | TD:${s.td || 0} | TP:${s.tp || 0}</div>
+                </li>`;
+            }).join("");
+        }
+
+        function addProfessor() {
+            const name = document.getElementById("inp-new-prof").value.trim();
+            if (!name) return;
+            data.professors.push({
+                name: name,
+                specialty: document.getElementById("inp-new-prof-spec").value.trim(),
+                maxLectures: Math.max(0, Number(document.getElementById("inp-new-prof-cm").value) || 0),
+                maxTD: Math.max(0, Number(document.getElementById("inp-new-prof-td").value) || 0),
+                maxTP: Math.max(0, Number(document.getElementById("inp-new-prof-tp").value) || 0),
+                availableDays: DAYS_KEYS.slice(),
+                assignedLevels: data.levels.slice()
+            });
+            document.getElementById("inp-new-prof").value = "";
+            document.getElementById("inp-new-prof-spec").value = "";
+            populateFilters();
+            renderDataLists();
+        }
+        function removeProfessor(idx) {
+            data.professors.splice(idx, 1);
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+        }
+        function toggleProfDay(idx, dk) {
+            const p = data.professors[idx];
+            if (!p) return;
+            p.availableDays = p.availableDays || DAYS_KEYS.slice();
+            if (p.availableDays.includes(dk)) p.availableDays = p.availableDays.filter(function(d) { return d !== dk; });
+            else p.availableDays.push(dk);
+            renderDataLists();
+            renderGrid();
+        }
+        function addRoom() {
+            const name = document.getElementById("inp-new-room").value.trim();
+            if (!name) return;
+            data.rooms.push({
+                name: name,
+                type: document.getElementById("inp-new-room-type").value || "td",
+                capacity: Math.max(1, Number(document.getElementById("inp-new-room-cap").value) || 30)
+            });
+            document.getElementById("inp-new-room").value = "";
+            populateFilters();
+            renderDataLists();
+        }
+        function removeRoom(idx) {
+            data.rooms.splice(idx, 1);
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+        }
+        function addLevel() {
+            const name = document.getElementById("inp-new-level").value.trim();
+            if (!name || data.levels.includes(name)) return;
+            data.levels.push(name);
+            document.getElementById("inp-new-level").value = "";
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+        }
+        function removeLevel(idx) {
+            if (data.levels.length <= 1) return;
+            data.levels.splice(idx, 1);
+            populateFilters();
+            renderDataLists();
+            renderGrid();
+        }
+        function addSubject() {
+            const name = document.getElementById("inp-new-subj").value.trim();
+            if (!name) return;
+            data.subjects.push({
+                name: name,
+                level: document.getElementById("inp-new-subj-level").value || data.levels[0] || "L1",
+                prof: document.getElementById("inp-new-subj-prof").value || "",
+                lectures: Math.max(0, Number(document.getElementById("inp-new-subj-cm").value) || 0),
+                td: Math.max(0, Number(document.getElementById("inp-new-subj-td").value) || 0),
+                tp: Math.max(0, Number(document.getElementById("inp-new-subj-tp").value) || 0)
+            });
+            document.getElementById("inp-new-subj").value = "";
+            renderDataLists();
+        }
+        function removeSubject(idx) {
+            data.subjects.splice(idx, 1);
+            renderDataLists();
+        }
+
+        function importEntityFile(event, entity) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const t = I18N[currentLang];
+            if (typeof XLSX === "undefined") {
+                showToast(t.importLibMissing, "error");
+                event.target.value = "";
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+                    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+                    rows.forEach(function(row, idx) {
+                        if (!row || !row[0]) return;
+                        const first = String(row[0]).trim();
+                        if (idx === 0 && /name|nom|اسم|المقياس|الأستاذ|القاعة|level|المستوى/i.test(first)) return;
+                        if (entity === "professors") {
+                            data.professors.push({
+                                name: first,
+                                specialty: String(row[1] || "").trim(),
+                                maxLectures: Number(row[2] ?? 2) || 0,
+                                maxTD: Number(row[3] ?? 2) || 0,
+                                maxTP: Number(row[4] ?? 1) || 0,
+                                availableDays: DAYS_KEYS.slice(),
+                                assignedLevels: data.levels.slice()
+                            });
+                        } else if (entity === "rooms") {
+                            const rTypeRaw = String(row[1] || "td").toLowerCase();
+                            const rType = (rTypeRaw.includes("amphi") || rTypeRaw.includes("lec") || rTypeRaw.includes("محاضر") || rTypeRaw.includes("cm")) ? "lecture" : ((rTypeRaw.includes("lab") || rTypeRaw.includes("tp") || rTypeRaw.includes("مخبر")) ? "tp" : "td");
+                            data.rooms.push({ name: first, type: rType, capacity: Number(row[2] ?? 30) || 30 });
+                        } else if (entity === "levels") {
+                            if (!data.levels.includes(first)) data.levels.push(first);
+                        } else if (entity === "subjects") {
+                            const lvl = String(row[1] || data.levels[0] || "L1").trim();
+                            if (!data.levels.includes(lvl)) data.levels.push(lvl);
+                            data.subjects.push({
+                                name: first,
+                                level: lvl,
+                                prof: String(row[2] || "").trim(),
+                                lectures: Number(row[3] ?? 1) || 0,
+                                td: Number(row[4] ?? 1) || 0,
+                                tp: Number(row[5] ?? 0) || 0
+                            });
+                        }
+                    });
+                    populateFilters();
+                    renderDataLists();
+                    showToast(t.importTTSuccess(rows.length), "success");
+                } catch (err) {
+                    showToast(t.importTTError, "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = "";
+        }
+
+        // ============================================================
+        // 7. AUTO-ASSIGN, AUTO-GENERATE & CONFLICT DETECTION
+        // ============================================================
+        function autoAssignSubjectsToProfessors() {
+            const t = I18N[currentLang];
+            if (!data.professors.length) return;
+            let count = 0;
+            data.subjects.forEach(function(s, idx) {
+                if (!s.prof) {
+                    const eligible = data.professors.filter(function(p) { return (p.assignedLevels || []).includes(s.level); });
+                    const pool = eligible.length ? eligible : data.professors;
+                    s.prof = pool[idx % pool.length].name;
+                    count++;
+                }
+            });
+            renderDataLists();
+            showToast(t.assignedSuccess(count), "success");
+        }
+
+        function autoGenerateTimetable() {
+            const t = I18N[currentLang];
+            if (document.getElementById("chk-auto-assign") && document.getElementById("chk-auto-assign").checked) {
+                autoAssignSubjectsToProfessors();
+            }
+            const nextSessions = [];
+            let uid = 1;
+            let unplaced = 0;
+            const roomsPool = data.rooms.length ? data.rooms : [{ name: "Room 1", type: "td", capacity: 30 }];
+
+            data.subjects.forEach(function(s) {
+                const tasks = [
+                    { type: "lecture", qty: Number(s.lectures) || 0 },
+                    { type: "td", qty: Number(s.td) || 0 },
+                    { type: "tp", qty: Number(s.tp) || 0 }
+                ];
+                tasks.forEach(function(task) {
+                    for (let i = 0; i < task.qty; i++) {
+                        const profObj = data.professors.find(function(p) { return p.name === s.prof; }) || data.professors[0];
+                        const profName = s.prof || (profObj ? profObj.name : t.unassigned);
+                        const daysToTry = (profObj && profObj.availableDays && profObj.availableDays.length) ? profObj.availableDays : DAYS_KEYS;
+                        const matchingRooms = roomsPool.filter(function(r) { return r.type === task.type; });
+                        const candidateRooms = matchingRooms.length ? matchingRooms : roomsPool;
+
+                        let placed = false;
+                        for (let d = 0; d < daysToTry.length && !placed; d++) {
+                            const dk = daysToTry[d];
+                            for (let sl = 0; sl < TIME_SLOTS.length && !placed; sl++) {
+                                const slot = TIME_SLOTS[sl];
+                                for (let r = 0; r < candidateRooms.length && !placed; r++) {
+                                    const roomName = candidateRooms[r].name;
+                                    const clash = nextSessions.some(function(ex) {
+                                        return ex.day === dk && ex.slot === slot && (ex.level === s.level || ex.room === roomName || (profName && ex.prof === profName));
+                                    });
+                                    if (!clash) {
+                                        nextSessions.push({
+                                            id: "s_" + (uid++),
+                                            day: dk,
+                                            slot: slot,
+                                            level: s.level,
+                                            subject: s.name,
+                                            prof: profName,
+                                            type: task.type,
+                                            room: roomName
+                                        });
+                                        placed = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (!placed) unplaced++;
+                    }
+                });
+            });
+
+            sessions = nextSessions;
+            renderGrid();
+            if (unplaced > 0) showToast(t.generatedPartial(sessions.length, unplaced), "warning");
+            else showToast(t.generatedOk(sessions.length), "success");
+        }
+
+        function checkConflicts(showBanner) {
+            const t = I18N[currentLang];
+            conflictMap = {};
+            const messages = [];
+
+            for (let i = 0; i < sessions.length; i++) {
+                const a = sessions[i];
+                const profObj = data.professors.find(function(p) { return p.name === a.prof; });
+                if (profObj && profObj.availableDays && !profObj.availableDays.includes(a.day)) {
+                    conflictMap[a.id] = true;
+                    messages.push(`${t.errUnavailableDay}: ${a.prof} (${t.days[a.day]} — ${a.subject})`);
+                }
+                for (let j = i + 1; j < sessions.length; j++) {
+                    const b = sessions[j];
+                    if (a.day === b.day && a.slot === b.slot) {
+                        if (a.room === b.room) {
+                            conflictMap[a.id] = conflictMap[b.id] = true;
+                            messages.push(`${t.errRoomConflict}: ${a.room} (${t.days[a.day]} ${a.slot})`);
+                        }
+                        if (a.prof && a.prof === b.prof) {
+                            conflictMap[a.id] = conflictMap[b.id] = true;
+                            messages.push(`${t.errProfConflict}: ${a.prof} (${t.days[a.day]} ${a.slot})`);
+                        }
+                        if (a.level === b.level) {
+                            conflictMap[a.id] = conflictMap[b.id] = true;
+                            messages.push(`${t.errLevelConflict}: ${a.level} (${t.days[a.day]} ${a.slot})`);
+                        }
+                    }
+                }
+            }
+
+            data.professors.forEach(function(p) {
+                const ps = sessions.filter(function(s) { return s.prof === p.name; });
+                const cm = ps.filter(function(s) { return s.type === "lecture"; }).length;
+                const td = ps.filter(function(s) { return s.type === "td"; }).length;
+                const tp = ps.filter(function(s) { return s.type === "tp"; }).length;
+                if (cm > p.maxLectures) messages.push(`${t.errCapExceeded}: ${p.name} (CM ${cm}/${p.maxLectures})`);
+                if (td > p.maxTD) messages.push(`${t.errCapExceeded}: ${p.name} (TD ${td}/${p.maxTD})`);
+                if (tp > p.maxTP) messages.push(`${t.errCapExceeded}: ${p.name} (TP ${tp}/${p.maxTP})`);
+            });
+
+            const unique = Array.from(new Set(messages));
+            const panel = document.getElementById("conflict-panel");
+            if (unique.length > 0) {
+                document.getElementById("conflict-panel-title").textContent = t.conflictTitle(unique.length);
+                document.getElementById("conflict-list").innerHTML = unique.map(function(m) { return `<li>${escapeHtml(m)}</li>`; }).join("");
+                panel.classList.remove("hidden");
+            } else {
+                panel.classList.add("hidden");
+                if (showBanner) showToast(t.noConflicts, "success");
+            }
+        }
+
+        // ============================================================
+        // 8. FILTERS & BRANCHING GRID
+        // ============================================================
+        function populateFilters() {
+            const t = I18N[currentLang];
+            const fill = function(id, allLabel, items) {
+                const el = document.getElementById(id);
+                const prev = el.value;
+                el.innerHTML = `<option value="">${allLabel}</option>` + items.map(function(x) { return `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`; }).join("");
+                el.value = items.includes(prev) ? prev : "";
+            };
+            fill("filter-level", t.allLevels, data.levels);
+            fill("filter-prof", t.allProfs, data.professors.map(function(p) { return p.name; }));
+            fill("filter-room", t.allRooms, data.rooms.map(function(r) { return r.name; }));
+            const ft = document.getElementById("filter-type");
+            const pv = ft.value;
+            ft.innerHTML = `<option value="">${t.allTypes}</option><option value="lecture">${t.types.lecture}</option><option value="td">${t.types.td}</option><option value="tp">${t.types.tp}</option>`;
+            ft.value = pv;
+        }
+        function clearFilters() {
+            ["filter-level", "filter-prof", "filter-room", "filter-type"].forEach(function(id) { document.getElementById(id).value = ""; });
+            renderGrid();
+        }
+        function getFilteredSessions() {
+            const fl = document.getElementById("filter-level").value;
+            const fp = document.getElementById("filter-prof").value;
+            const fr = document.getElementById("filter-room").value;
+            const ft = document.getElementById("filter-type").value;
+            return sessions.filter(function(s) {
+                return (!fl || s.level === fl) && (!fp || s.prof === fp) && (!fr || s.room === fr) && (!ft || s.type === ft);
+            });
+        }
+        function getActiveLevels() {
+            const fl = document.getElementById("filter-level").value;
+            return fl ? [fl] : data.levels;
+        }
+
+        function renderGrid() {
+            const t = I18N[currentLang];
+            checkConflicts(false);
+            const filtered = getFilteredSessions();
+            const activeLevels = getActiveLevels();
+
+            document.getElementById("stat-cm").textContent = filtered.filter(function(s) { return s.type === "lecture"; }).length;
+            document.getElementById("stat-td").textContent = filtered.filter(function(s) { return s.type === "td"; }).length;
+            document.getElementById("stat-tp").textContent = filtered.filter(function(s) { return s.type === "tp"; }).length;
+
+            document.getElementById("grid-header-row").innerHTML =
+                `<th class="w-20 px-2 py-2.5 text-xs font-extrabold border border-slate-700">${t.dayCol}</th>` +
+                `<th class="w-32 px-2 py-2.5 text-xs font-extrabold border border-slate-700">${t.levelCol}</th>` +
+                TIME_SLOTS.map(function(slot) { return `<th class="px-2 py-2.5 text-xs font-extrabold border border-slate-700">${slot}</th>`; }).join("");
+
+            const typeStyles = { lecture: "bg-blue-50 border-blue-200 text-blue-900", td: "bg-emerald-50 border-emerald-200 text-emerald-900", tp: "bg-amber-50 border-amber-200 text-amber-900" };
+            const badgeStyles = { lecture: "bg-blue-600 text-white", td: "bg-emerald-600 text-white", tp: "bg-amber-500 text-white" };
+
+            let html = "";
+            DAYS_KEYS.forEach(function(dk, dIdx) {
+                const bg = dIdx % 2 === 0 ? "bg-slate-50" : "bg-white";
+                activeLevels.forEach(function(lvl, lIdx) {
+                    html += `<tr class="${bg}">`;
+                    if (lIdx === 0) html += `<th rowspan="${activeLevels.length}" class="bg-slate-100 text-slate-800 border border-slate-300 px-1.5 py-2 text-xs font-extrabold align-middle">${t.days[dk]}</th>`;
+                    html += `<td class="border border-slate-300 px-2 py-2 text-[11px] font-bold text-slate-700 bg-slate-50/60">${escapeHtml(lvl)}</td>`;
+                    TIME_SLOTS.forEach(function(slot) {
+                        const cs = filtered.filter(function(s) { return s.day === dk && s.level === lvl && s.slot === slot; });
+                        html += `<td class="border border-slate-200 p-1 align-top min-h-[70px] hover:bg-blue-50/40 transition cursor-pointer"
+                            ondragover="event.preventDefault();this.classList.add('drag-over')"
+                            ondragleave="this.classList.remove('drag-over')"
+                            ondrop="onCellDrop(event,'${dk}','${escapeAttr(lvl)}','${slot}')"
+                            onclick="openAddSessionModal('${dk}','${escapeAttr(lvl)}','${slot}')">`;
+                        if (!cs.length) {
+                            html += `<div class="h-12 flex items-center justify-center text-[10px] text-slate-300 font-semibold no-print">${t.emptySlot}</div>`;
+                        } else {
+                            html += `<div class="space-y-1">`;
+                            cs.forEach(function(s) {
+                                const bad = !!conflictMap[s.id];
+                                html += `<div draggable="true" ondragstart="draggedSessionId='${s.id}';event.dataTransfer.setData('text/plain','${s.id}')" onclick="event.stopPropagation();openEditSessionModal('${s.id}')"
+                                    class="p-1.5 rounded-lg border text-[11px] leading-snug shadow-xs cursor-grab ${typeStyles[s.type]} ${bad ? 'conflict-card' : ''}">
+                                    <div class="flex items-start justify-between gap-1">
+                                        <span class="font-bold truncate">${escapeHtml(s.subject)}</span>
+                                        <span class="px-1 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${badgeStyles[s.type]}">${t.shortTypes[s.type]}</span>
+                                    </div>
+                                    <div class="text-[10px] opacity-85 truncate">👨‍🏫 ${escapeHtml(s.prof)}</div>
+                                    <div class="text-[10px] opacity-75 truncate">📍 ${escapeHtml(s.room)}</div>
+                                </div>`;
+                            });
+                            html += `</div>`;
+                        }
+                        html += `</td>`;
+                    });
+                    html += `</tr>`;
+                });
+            });
+            document.getElementById("grid-body").innerHTML = html;
+        }
+
+        function onCellDrop(e, day, level, slot) {
+            e.preventDefault();
+            e.currentTarget.classList.remove("drag-over");
+            const id = draggedSessionId || e.dataTransfer.getData("text/plain");
+            draggedSessionId = null;
+            const s = sessions.find(function(x) { return x.id === id; });
+            if (!s) return;
+            s.day = day;
+            s.level = level;
+            s.slot = slot;
+            renderDataLists();
+            renderGrid();
+        }
+
+        // ============================================================
+        // 9. MODALS (SESSION & CLEAR CONFIRM)
+        // ============================================================
+        function populateSessionModalSelects() {
+            const t = I18N[currentLang];
+            document.getElementById("sess-day").innerHTML = DAYS_KEYS.map(function(dk) { return `<option value="${dk}">${t.days[dk]}</option>`; }).join("");
+            document.getElementById("sess-slot").innerHTML = TIME_SLOTS.map(function(sl) { return `<option value="${sl}">${sl}</option>`; }).join("");
+            document.getElementById("sess-level").innerHTML = data.levels.map(function(l) { return `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`; }).join("");
+            document.getElementById("sess-prof").innerHTML = data.professors.map(function(p) { return `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`; }).join("");
+            document.getElementById("sess-room").innerHTML = data.rooms.map(function(r) { return `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`; }).join("");
+        }
+        function openAddSessionModal(day, level, slot) {
+            populateSessionModalSelects();
+            document.getElementById("modal-title").textContent = I18N[currentLang].modalAddTitle;
+            document.getElementById("sess-id").value = "";
+            document.getElementById("sess-day").value = day;
+            document.getElementById("sess-level").value = level;
+            document.getElementById("sess-slot").value = slot;
+            document.getElementById("sess-subject").value = "";
+            document.getElementById("sess-type").value = "lecture";
+            document.getElementById("btn-delete-sess").classList.add("hidden");
+            const m = document.getElementById("session-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+        }
+        function openEditSessionModal(id) {
+            const s = sessions.find(function(x) { return x.id === id; });
+            if (!s) return;
+            populateSessionModalSelects();
+            document.getElementById("modal-title").textContent = I18N[currentLang].modalEditTitle;
+            document.getElementById("sess-id").value = s.id;
+            document.getElementById("sess-day").value = s.day;
+            document.getElementById("sess-level").value = s.level;
+            document.getElementById("sess-slot").value = s.slot;
+            document.getElementById("sess-subject").value = s.subject;
+            document.getElementById("sess-type").value = s.type;
+            document.getElementById("sess-prof").value = s.prof;
+            document.getElementById("sess-room").value = s.room;
+            document.getElementById("btn-delete-sess").classList.remove("hidden");
+            const m = document.getElementById("session-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+        }
+        function closeSessionModal() {
+            const m = document.getElementById("session-modal");
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+        }
+        function saveSession(e) {
+            e.preventDefault();
+            const id = document.getElementById("sess-id").value;
+            const obj = {
+                id: id || "s_" + Date.now(),
+                day: document.getElementById("sess-day").value,
+                level: document.getElementById("sess-level").value,
+                slot: document.getElementById("sess-slot").value,
+                subject: document.getElementById("sess-subject").value.trim(),
+                type: document.getElementById("sess-type").value,
+                prof: document.getElementById("sess-prof").value,
+                room: document.getElementById("sess-room").value
+            };
+            if (id) {
+                const idx = sessions.findIndex(function(x) { return x.id === id; });
+                if (idx !== -1) sessions[idx] = obj;
+            } else {
+                sessions.push(obj);
+            }
+            closeSessionModal();
+            renderDataLists();
+            renderGrid();
+        }
+        function deleteCurrentSession() {
+            const id = document.getElementById("sess-id").value;
+            sessions = sessions.filter(function(s) { return s.id !== id; });
+            closeSessionModal();
+            renderDataLists();
+            renderGrid();
+        }
+        function openClearConfirm() {
+            const m = document.getElementById("confirm-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+        }
+        function closeClearConfirm() {
+            const m = document.getElementById("confirm-modal");
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+        }
+        function confirmClearAll() {
+            sessions = [];
+            closeClearConfirm();
+            renderDataLists();
+            renderGrid();
+        }
+
+        // ============================================================
+        // 10. EXPORTS, IMPORT MODIFIED & INDIVIDUAL TIMETABLES
+        // ============================================================
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function sanitizeFileName(name) {
+            return String(name || "professor")
+                .trim()
+                .replace(/[\\/?*[\]:<>|"]/g, "")
+                .replace(/\s+/g, "_")
+                .replace(/^_+|_+$/g, "") || "professor";
+        }
+
+        function buildBrandingBlockHTML(subtitle) {
+            const t = I18N[currentLang];
+            const logoHtml = branding.logo ? `<img src="${branding.logo}" style="max-height:60px;max-width:60px;object-fit:contain;">` : "";
+            const enteteHtml = escapeHtml(branding.entete || "").replace(/\n/g, "<br>");
+            return `<table style="width:100%;border-collapse:collapse;border-bottom:2px solid #0f172a;margin-bottom:8px;">
+                <tr>
+                    <td style="width:70px;text-align:center;">${logoHtml}</td>
+                    <td style="text-align:center;">
+                        <div style="font-size:10px;font-weight:bold;color:#1e293b;">${enteteHtml}</div>
+                        <div style="font-size:14px;font-weight:bold;color:#0f172a;margin-top:3px;">${t.appTitle}</div>
+                        ${subtitle ? `<div style="font-size:11px;font-weight:bold;color:#334155;">${escapeHtml(subtitle)}</div>` : ""}
+                    </td>
+                    <td style="width:70px;text-align:center;">${logoHtml}</td>
+                </tr>
+            </table>`;
+        }
+
+        function exportToExcel() {
+            const t = I18N[currentLang];
+            if (typeof XLSX === "undefined") {
+                showToast(t.importLibMissing, "error");
+                return;
+            }
+            const filtered = getFilteredSessions();
+            const activeLevels = getActiveLevels();
+            const aoa = [];
+            const merges = [];
+            const totalCols = TIME_SLOTS.length + 2;
+
+            (branding.entete || "").split(/\r?\n/).filter(function(l) { return l.trim(); }).forEach(function(l) {
+                aoa.push([l.trim()]);
+                merges.push({ s: { r: aoa.length - 1, c: 0 }, e: { r: aoa.length - 1, c: totalCols - 1 } });
+            });
+            aoa.push([t.appTitle]);
+            merges.push({ s: { r: aoa.length - 1, c: 0 }, e: { r: aoa.length - 1, c: totalCols - 1 } });
+            aoa.push([]);
+            aoa.push([t.dayCol, t.levelCol].concat(TIME_SLOTS));
+            let rIdx = aoa.length;
+            DAYS_KEYS.forEach(function(dk) {
+                const startR = rIdx;
+                activeLevels.forEach(function(lvl, lIdx) {
+                    const row = [lIdx === 0 ? t.days[dk] : "", lvl];
+                    TIME_SLOTS.forEach(function(slot) {
+                        const cs = filtered.filter(function(s) { return s.day === dk && s.level === lvl && s.slot === slot; });
+                        row.push(cs.map(function(s) { return `${s.subject} (${t.shortTypes[s.type]})\n${s.prof} | ${s.room}`; }).join("\n---\n"));
+                    });
+                    aoa.push(row);
+                    rIdx++;
+                });
+                if (activeLevels.length > 1) merges.push({ s: { r: startR, c: 0 }, e: { r: rIdx - 1, c: 0 } });
+            });
+            if (branding.footer) {
+                aoa.push([]);
+                aoa.push([branding.footer]);
+                merges.push({ s: { r: aoa.length - 1, c: 0 }, e: { r: aoa.length - 1, c: totalCols - 1 } });
+            }
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws["!merges"] = merges;
+            ws["!cols"] = [{ wch: 14 }, { wch: 22 }].concat(TIME_SLOTS.map(function() { return { wch: 24 }; }));
+            const wb = XLSX.utils.book_new();
+            wb.Workbook = { Views: [{ RTL: t.dir === "rtl" }] };
+            XLSX.utils.book_append_sheet(wb, ws, "Timetable");
+            XLSX.writeFile(wb, t.exportFile + ".xlsx");
+        }
+
+        function exportToWord() {
+            const t = I18N[currentLang];
+            const filtered = getFilteredSessions();
+            const activeLevels = getActiveLevels();
+            let rows = "";
+            DAYS_KEYS.forEach(function(dk) {
+                activeLevels.forEach(function(lvl, lIdx) {
+                    rows += "<tr>";
+                    if (lIdx === 0) rows += `<th rowspan="${activeLevels.length}" style="background:#e2e8f0;border:1px solid #475569;padding:5px;">${t.days[dk]}</th>`;
+                    rows += `<td style="background:#f8fafc;border:1px solid #475569;padding:5px;font-weight:bold;">${escapeHtml(lvl)}</td>`;
+                    TIME_SLOTS.forEach(function(slot) {
+                        const cs = filtered.filter(function(s) { return s.day === dk && s.level === lvl && s.slot === slot; });
+                        rows += `<td style="border:1px solid #475569;padding:4px;vertical-align:top;">${cs.map(function(s) { return `<div><strong>${escapeHtml(s.subject)}</strong> (${t.shortTypes[s.type]})<br>${escapeHtml(s.prof)} | ${escapeHtml(s.room)}</div>`; }).join("<hr>")}</td>`;
+                    });
+                    rows += "</tr>";
+                });
+            });
+            const align = branding.footerAlign || "center";
+            const footer = branding.footer ? `<div style="margin-top:12px;text-align:${align};font-size:11px;font-weight:bold;">${escapeHtml(branding.footer)}</div>` : "";
+            const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="UTF-8"><style>@page{size:landscape;margin:1cm;}body{font-family:Arial,sans-serif;direction:${t.dir};}</style></head><body dir="${t.dir}">${buildBrandingBlockHTML("")}<table dir="${t.dir}" style="width:100%;border-collapse:collapse;font-size:10px;"><thead><tr><th style="background:#1e293b;color:#fff;border:1px solid #1e293b;padding:5px;">${t.dayCol}</th><th style="background:#1e293b;color:#fff;border:1px solid #1e293b;padding:5px;">${t.levelCol}</th>${TIME_SLOTS.map(function(s) { return `<th style="background:#1e293b;color:#fff;border:1px solid #1e293b;padding:5px;">${s}</th>`; }).join("")}</tr></thead><tbody>${rows}</tbody></table>${footer}</body></html>`;
+            triggerDownload(new Blob(["\uFEFF" + html], { type: "application/msword;charset=utf-8;" }), t.exportFile + ".doc");
+        }
+
+        function exportToPDF() {
+            applyBrandingToDisplay();
+            window.print();
+        }
+
+        function importModifiedTimetable(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const t = I18N[currentLang];
+            if (typeof XLSX === "undefined") {
+                showToast(t.importLibMissing, "error");
+                event.target.value = "";
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+                    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+                    const mapDayKey = function(txt) {
+                        const s = String(txt || "").trim().toLowerCase();
+                        for (let i = 0; i < DAYS_KEYS.length; i++) {
+                            const dk = DAYS_KEYS[i];
+                            if (s.includes(dk) || s.includes(I18N.ar.days[dk]) || s.includes(I18N.fr.days[dk].toLowerCase()) || s.includes(I18N.en.days[dk].toLowerCase())) {
+                                return dk;
+                            }
+                        }
+                        return null;
+                    };
+                    let headerIdx = -1;
+                    for (let r = 0; r < Math.min(rows.length, 25); r++) {
+                        if ((rows[r] || []).some(function(c) { return String(c || "").includes("08:00") || String(c || "").includes("09:30"); })) {
+                            headerIdx = r;
+                            break;
+                        }
+                    }
+                    const imported = [];
+                    if (headerIdx !== -1) {
+                        const header = rows[headerIdx];
+                        let curDay = null;
+                        for (let r = headerIdx + 1; r < rows.length; r++) {
+                            const row = rows[r] || [];
+                            const dc = mapDayKey(row[0]);
+                            if (dc) curDay = dc;
+                            const lvl = String(row[1] || "").trim();
+                            if (!curDay || !lvl) continue;
+                            if (!data.levels.includes(lvl)) data.levels.push(lvl);
+                            for (let c = 2; c < header.length; c++) {
+                                const slot = String(header[c] || "").trim();
+                                const cell = String(row[c] || "").trim();
+                                if (!slot || !cell) continue;
+                                cell.split(/\n---\n/).forEach(function(blk, bi) {
+                                    const lines = blk.split(/\r?\n/).map(function(x) { return x.trim(); }).filter(Boolean);
+                                    if (!lines[0]) return;
+                                    let subj = lines[0];
+                                    let type = "lecture";
+                                    const tm = subj.match(/\((CM|TD|TP)\)\s*$/i);
+                                    if (tm) {
+                                        const code = tm[1].toUpperCase();
+                                        type = code === "TD" ? "td" : (code === "TP" ? "tp" : "lecture");
+                                        subj = subj.replace(/\((CM|TD|TP)\)\s*$/i, "").trim();
+                                    }
+                                    let prof = "";
+                                    let room = "";
+                                    if (lines[1]) {
+                                        const parts = lines[1].split("|");
+                                        prof = (parts[0] || "").trim();
+                                        room = (parts[1] || "").trim();
+                                    }
+                                    imported.push({
+                                        id: "imp_" + r + "_" + c + "_" + bi,
+                                        day: curDay,
+                                        slot: slot,
+                                        level: lvl,
+                                        subject: subj,
+                                        prof: prof,
+                                        type: type,
+                                        room: room
+                                    });
+                                });
+                            }
+                        }
+                    }
+                    if (imported.length > 0) {
+                        sessions = imported;
+                        populateFilters();
+                        renderDataLists();
+                        renderGrid();
+                        showToast(t.importTTSuccess(imported.length), "success");
+                    } else {
+                        showToast(t.importTTError, "error");
+                    }
+                } catch (err) {
+                    showToast(t.importTTError, "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = "";
+        }
+
+        function openIndividualModal(preserveSelection) {
+            const t = I18N[currentLang];
+            const sel = document.getElementById("ind-prof-select");
+            const prevVal = sel.value;
+            const profs = Array.from(new Set(data.professors.map(function(p) { return p.name; }).concat(sessions.map(function(s) { return s.prof; })))).filter(Boolean).sort();
+            sel.innerHTML = `<option value="__ALL__">${t.indAllProfsOption} (${profs.length})</option>` +
+                profs.map(function(p) { return `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`; }).join("");
+            if (preserveSelection && prevVal && (prevVal === "__ALL__" || profs.includes(prevVal))) {
+                sel.value = prevVal;
+            }
+            const m = document.getElementById("individual-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+            renderIndividualPreview();
+        }
+        function closeIndividualModal() {
+            const m = document.getElementById("individual-modal");
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+        }
+        function getSelectedIndividualProfessors() {
+            const val = document.getElementById("ind-prof-select").value;
+            const profs = Array.from(new Set(data.professors.map(function(p) { return p.name; }).concat(sessions.map(function(s) { return s.prof; })))).filter(Boolean).sort();
+            return val === "__ALL__" ? profs : (val ? [val] : []);
+        }
+        function renderIndividualPreview() {
+            const targets = getSelectedIndividualProfessors();
+            const container = document.getElementById("ind-preview-container");
+            if (!targets.length) {
+                container.innerHTML = "";
+                return;
+            }
+            container.innerHTML = targets.map(function(name) {
+                const es = sessions.filter(function(s) { return s.prof === name; });
+                return `<div class="bg-white border border-slate-200 rounded-xl shadow-sm p-3 sm:p-4 overflow-x-auto table-scroll">${buildSingleEntityTableHTML(es, name)}</div>`;
+            }).join("");
+        }
+
+        function buildSingleEntityTableHTML(entitySessions, profName) {
+            const t = I18N[currentLang];
+            const cm = entitySessions.filter(function(s) { return s.type === "lecture"; }).length;
+            const td = entitySessions.filter(function(s) { return s.type === "td"; }).length;
+            const tp = entitySessions.filter(function(s) { return s.type === "tp"; }).length;
+            const levels = Array.from(new Set(entitySessions.map(function(s) { return s.level; }))).filter(Boolean).join("، ") || "—";
+            const subjects = Array.from(new Set(entitySessions.map(function(s) { return s.subject; }))).filter(Boolean).join("، ") || "—";
+
+            const summaryHtml = `<table dir="${t.dir}" style="width:100%;border-collapse:collapse;margin-bottom:8px;font-size:10px;background:#f1f5f9;border:1px solid #cbd5e1;">
+                <tr>
+                    <td style="padding:5px 8px;border:1px solid #cbd5e1;"><strong>${t.profCol}:</strong> ${escapeHtml(profName)}</td>
+                    <td style="padding:5px 8px;border:1px solid #cbd5e1;"><strong>${t.profSummaryTotal}:</strong> ${entitySessions.length} (${cm} CM | ${td} TD | ${tp} TP)</td>
+                    <td style="padding:5px 8px;border:1px solid #cbd5e1;"><strong>${t.profSummaryLevels}:</strong> ${escapeHtml(levels)}</td>
+                    <td style="padding:5px 8px;border:1px solid #cbd5e1;"><strong>${t.profSummarySubjects}:</strong> ${escapeHtml(subjects)}</td>
+                </tr>
+            </table>`;
+
+            let rows = "";
+            DAYS_KEYS.forEach(function(dk) {
+                rows += `<tr><th style="background:#e2e8f0;border:1px solid #475569;padding:6px;">${t.days[dk]}</th>`;
+                TIME_SLOTS.forEach(function(slot) {
+                    const cs = entitySessions.filter(function(s) { return s.day === dk && s.slot === slot; });
+                    rows += `<td style="border:1px solid #475569;padding:4px;vertical-align:top;">${cs.map(function(s) {
+                        const bg = s.type === "lecture" ? "#dbeafe" : (s.type === "td" ? "#d1fae5" : "#fef3c7");
+                        return `<div style="margin-bottom:3px;padding:3px;border:1px solid #cbd5e1;background:${bg};"><strong>${escapeHtml(s.subject)}</strong> (${t.shortTypes[s.type]})<br><span style="font-size:9px;">${escapeHtml(s.level)} | ${escapeHtml(s.room)}</span></div>`;
+                    }).join("")}</td>`;
+                });
+                rows += "</tr>";
+            });
+
+            const profHeader = `${t.profCol}: ${profName}`;
+            const align = branding.footerAlign || "center";
+            return `${buildBrandingBlockHTML(profHeader)}
+                <div style="text-align:center;font-size:13px;font-weight:800;color:#1e293b;margin-bottom:6px;padding:4px 8px;background:#e0f2fe;border:1px solid #bae6fd;border-radius:4px;">${escapeHtml(profHeader)}</div>
+                ${summaryHtml}
+                <table dir="${t.dir}" style="width:100%;min-width:640px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:10px;">
+                    <thead><tr><th style="background:#1e293b;color:#fff;border:1px solid #1e293b;padding:6px;width:85px;">${t.dayCol}</th>${TIME_SLOTS.map(function(sl) { return `<th style="background:#1e293b;color:#fff;border:1px solid #1e293b;padding:6px;">${sl}</th>`; }).join("")}</tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+                ${branding.footer ? `<div style="margin-top:12px;padding-top:6px;border-top:1px solid #64748b;text-align:${align};font-size:11px;font-weight:bold;">${escapeHtml(branding.footer)}</div>` : ""}`;
+        }
+
+        function exportIndividual(format) {
+            const t = I18N[currentLang];
+            const val = document.getElementById("ind-prof-select").value;
+            const targets = getSelectedIndividualProfessors();
+            const isAll = val === "__ALL__";
+            if (!targets.length) return;
+
+            const safeSingleName = !isAll ? sanitizeFileName(targets[0]) : "";
+            const docTitle = isAll ? `${t.appTitle} — ${t.allProfs}` : `${t.appTitle} — ${targets[0]}`;
+
+            if (format === "excel") {
+                if (typeof XLSX === "undefined") {
+                    showToast(t.importLibMissing, "error");
+                    return;
+                }
+                const wb = XLSX.utils.book_new();
+                wb.Workbook = { Views: [{ RTL: t.dir === "rtl" }] };
+                targets.forEach(function(target, idx) {
+                    const es = sessions.filter(function(s) { return s.prof === target; });
+                    const cm = es.filter(function(s) { return s.type === "lecture"; }).length;
+                    const td = es.filter(function(s) { return s.type === "td"; }).length;
+                    const tp = es.filter(function(s) { return s.type === "tp"; }).length;
+                    const aoa = [];
+                    (branding.entete || "").split(/\r?\n/).filter(function(l) { return l.trim(); }).forEach(function(l) { aoa.push([l.trim()]); });
+                    aoa.push([`${t.appTitle} — ${t.profCol}: ${target}`]);
+                    aoa.push([`${t.profCol}: ${target}`]);
+                    aoa.push([`${t.profSummaryTotal}: ${es.length} (${cm} CM | ${td} TD | ${tp} TP)`]);
+                    aoa.push([`${t.profSummaryLevels}: ${Array.from(new Set(es.map(function(s) { return s.level; }))).join(", ") || "—"}`]);
+                    aoa.push([`${t.profSummarySubjects}: ${Array.from(new Set(es.map(function(s) { return s.subject; }))).join(", ") || "—"}`]);
+                    aoa.push([]);
+                    aoa.push([t.dayCol].concat(TIME_SLOTS));
+                    DAYS_KEYS.forEach(function(dk) {
+                        const row = [t.days[dk]];
+                        TIME_SLOTS.forEach(function(slot) {
+                            row.push(es.filter(function(s) { return s.day === dk && s.slot === slot; }).map(function(s) { return `${s.subject} (${t.shortTypes[s.type]})\n${s.level} | ${s.room}`; }).join("\n---\n"));
+                        });
+                        aoa.push(row);
+                    });
+                    if (branding.footer) { aoa.push([]); aoa.push([branding.footer]); }
+                    const ws = XLSX.utils.aoa_to_sheet(aoa);
+                    ws["!cols"] = [{ wch: 14 }].concat(TIME_SLOTS.map(function() { return { wch: 24 }; }));
+                    const sheetName = target.replace(/[\\/?*[\]:]/g, "").trim().slice(0, 28) || ("Prof" + (idx + 1));
+                    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                });
+                XLSX.writeFile(wb, isAll ? "professors_all_timetables.xlsx" : ("timetable_" + safeSingleName + ".xlsx"));
+                return;
+            }
+
+            const pagesHtml = targets.map(function(name, idx) {
+                const es = sessions.filter(function(s) { return s.prof === name; });
+                const pb = idx < targets.length - 1 ? "page-break-after:always;break-after:page;" : "";
+                return `<div style="${pb}padding:6px 0;">${buildSingleEntityTableHTML(es, name)}</div>`;
+            }).join("");
+
+            if (format === "word") {
+                const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="UTF-8"><title>${escapeHtml(docTitle)}</title><style>@page{size:landscape;margin:1cm;}body{font-family:Arial,sans-serif;direction:${t.dir};}</style></head><body dir="${t.dir}">${pagesHtml}</body></html>`;
+                triggerDownload(new Blob(["\uFEFF" + docHtml], { type: "application/msword;charset=utf-8;" }), isAll ? "professors_all_timetables.doc" : ("timetable_" + safeSingleName + ".doc"));
+            } else {
+                const w = window.open("", "_blank");
+                if (!w) return;
+                w.document.write(`<!DOCTYPE html><html dir="${t.dir}" lang="${currentLang}"><head><meta charset="UTF-8"><title>${escapeHtml(docTitle)}</title><style>@page{size:landscape;margin:10mm;}body{font-family:Arial,sans-serif;direction:${t.dir};color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style></head><body>${pagesHtml}<script>window.onload=function(){window.print();}<\/script></body></html>`);
+                w.document.close();
+            }
+        }
+
+        // ============================================================
+        // 11. INITIALIZATION
+        // ============================================================
+        window.onload = function() {
+            applyBrandingToUI();
+            setLanguage(currentLang);
+            autoGenerateTimetable();
+        };
+    </script>
+</body>
+</html>

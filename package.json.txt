@@ -1,0 +1,20 @@
+{
+  "name": "university-timetable-generator",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "dz.univ.timetable",
+    "productName": "University Timetable Generator",
+    "win": {
+      "target": ["nsis", "portable"]
+    }
+  }
+}
